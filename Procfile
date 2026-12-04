@@ -1,0 +1,1 @@
+web: python manage.py migrate --noinput && python manage.py collectstatic --noinput && if [ -n "$SEED_PASSWORD" ]; then python manage.py seed_demo; fi && gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --timeout 120
