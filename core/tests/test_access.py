@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from rest_framework.test import APIClient
 
-from core.models import Change, Comparison
+from core.models import Change, Comparison, Project
 
 from .helpers import GOOD_CHANGES, DeskTestCase, ai_reply, txt_upload
 
@@ -96,6 +96,42 @@ class AccessControlTests(DeskTestCase):
             self.assertEqual(compare.status_code, 403, user.username)
             retry = client.post(f"/api/comparisons/{self.comparison.id}/retry")
             self.assertEqual(retry.status_code, 403, user.username)
+
+    def test_designer_creates_a_project_in_their_own_organisation_only(self):
+        designer = self.as_user(self.alpha_designer)
+        # An organisation sent by the client is ignored: the project lands in Alpha.
+        response = designer.post(
+            "/api/projects",
+            {"name": "  Oak   Park ", "organisation": self.beta_project.organisation_id},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["name"], "Oak Park")
+        self.assertEqual(response.data["version_count"], 0)
+        created = Project.objects.get(pk=response.data["id"])
+        self.assertEqual(created.organisation_id, self.alpha_project.organisation_id)
+
+        # Alpha users see it; Beta does not, in the list or by direct id.
+        alpha_names = [p["name"] for p in self.as_user(self.alpha_reviewer).get("/api/projects").data]
+        self.assertIn("Oak Park", alpha_names)
+        beta = self.as_user(self.beta_reviewer)
+        self.assertEqual([p["name"] for p in beta.get("/api/projects").data], ["Maple Court"])
+        self.assertEqual(beta.get(f"/api/projects/{created.id}").status_code, 404)
+
+    def test_create_project_is_designer_only_and_validated(self):
+        for user in (self.alpha_reviewer, self.alpha_marketing, self.alpha_sales, self.beta_reviewer):
+            response = self.as_user(user).post("/api/projects", {"name": "Not allowed"}, format="json")
+            self.assertEqual(response.status_code, 403, user.username)
+        self.assertEqual(APIClient().post("/api/projects", {"name": "No token"}, format="json").status_code, 401)
+
+        designer = self.as_user(self.alpha_designer)
+        for bad in ({}, {"name": ""}, {"name": "   "}, {"name": 42}, {"name": "x" * 201}):
+            self.assertEqual(designer.post("/api/projects", bad, format="json").status_code, 400, bad)
+        # Same name in the same organisation, ignoring letter case.
+        self.assertEqual(designer.post("/api/projects", {"name": "cedar heights"}, format="json").status_code, 409)
+        # The same name in another organisation is not a clash.
+        self.assertEqual(designer.post("/api/projects", {"name": "Maple Court"}, format="json").status_code, 201)
+        self.assertEqual(Project.objects.count(), 3)
 
     def test_marketing_cannot_see_pending_changes_or_decide(self):
         marketing = self.as_user(self.alpha_marketing)

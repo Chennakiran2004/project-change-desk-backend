@@ -20,7 +20,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import scoping
-from .models import Change, Comparison, DocumentVersion, User
+from .models import Change, Comparison, DocumentVersion, Project, User
 from .permissions import IsDepartmentUser, IsDesigner, IsDesignerOrReviewer, IsOrgMember, IsReviewer
 from .serializers import (
     AlertSerializer,
@@ -132,12 +132,41 @@ def projects_with_counts(user):
 
 
 class ProjectListView(APIView):
-    """GET /api/projects -> projects in the caller's organisation."""
+    """
+    GET  /api/projects -> projects in the caller's organisation (all roles)
+    POST /api/projects -> create a project in the caller's organisation (Designer)
+         body: {"name": "Oak Park"}
+    """
 
-    permission_classes = [IsOrgMember]
+    def get_permissions(self):
+        return [IsDesigner()] if self.request.method == "POST" else [IsOrgMember()]
 
     def get(self, request):
         return Response(ProjectSerializer(projects_with_counts(request.user), many=True).data)
+
+    def post(self, request):
+        name = request.data.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return error("Give the project a name.")
+        name = " ".join(name.split())  # trim and collapse repeated spaces
+        if len(name) > 200:
+            return error("The project name is too long. Use at most 200 characters.")
+
+        duplicate = "A project with this name already exists in your organisation."
+        if scoping.projects_for(request.user).filter(name__iexact=name).exists():
+            return error(duplicate, status.HTTP_409_CONFLICT)
+
+        try:
+            with transaction.atomic():
+                # The organisation always comes from the logged-in user, never from the
+                # request body, so a project can only be created in the caller's own organisation.
+                project = Project.objects.create(organisation=request.user.organisation, name=name)
+        except IntegrityError:
+            # The unique (organisation, name) constraint is the last line of defence.
+            return error(duplicate, status.HTTP_409_CONFLICT)
+
+        project = projects_with_counts(request.user).get(pk=project.pk)
+        return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
 
 class ProjectDetailView(APIView):

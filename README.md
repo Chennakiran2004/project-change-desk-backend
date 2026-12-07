@@ -104,7 +104,7 @@ The OpenAI call is mocked, so the tests need no key and no network.
   Comparing the two Cedar Heights versions saves three pending changes, and a
   change with invented evidence is not saved.
 
-There are 39 tests in total.
+There are 41 tests in total.
 
 ### Sample documents
 
@@ -168,6 +168,9 @@ Every row belongs to exactly one organisation, directly or through its project.
 - **Failure handling.** A timeout, API error or malformed answer marks the
   comparison `failed` with a readable message. The versions are untouched and
   the Designer can retry. Invalid uploads return 400 and create nothing.
+- **Creating projects.** A Designer can add a project to their own organisation
+  (`POST /api/projects`). The organisation comes from the logged-in user, never
+  from the request, and a project name must be unique within the organisation.
 
 ### Adding an organisation
 

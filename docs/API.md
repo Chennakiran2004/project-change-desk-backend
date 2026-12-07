@@ -31,6 +31,7 @@ The organisation is never sent by the client. The server reads it from the token
 | Endpoint | Designer | Reviewer | Marketing | Sales |
 | --- | --- | --- | --- | --- |
 | `GET /api/projects`, `GET /api/projects/:id` | Yes | Yes | Yes | Yes |
+| `POST /api/projects` | Yes | 403 | 403 | 403 |
 | `GET /api/projects/:id/versions`, `GET .../versions/:number` | Yes | Yes | Yes | Yes |
 | `POST /api/projects/:id/versions` | Yes | 403 | 403 | 403 |
 | `GET /api/projects/:id/comparisons`, `GET /api/comparisons/:id` | Yes | Yes | 403 | 403 |
@@ -101,6 +102,23 @@ Deletes the token on the server. Returns `204` with no body.
 ### `GET /api/projects/:id`
 
 One project, same shape as above.
+
+### `POST /api/projects` (Designer)
+
+Creates a project in the caller's own organisation. The organisation is taken
+from the token; anything sent for it in the body is ignored.
+
+```json
+{ "name": "Oak Park" }
+```
+
+Returns `201` with the project in the same shape as the list.
+
+| Status | When |
+| --- | --- |
+| 400 | Name missing, blank or longer than 200 characters |
+| 403 | Caller is not a Designer |
+| 409 | A project with this name already exists in the organisation |
 
 ### `GET /api/projects/:id/versions`
 
@@ -300,7 +318,7 @@ Read state is shared by the department, not kept per user.
 | Screen | Calls |
 | --- | --- |
 | Login | `POST /api/auth/login` |
-| Project list | `GET /api/projects` |
+| Project list | `GET /api/projects`, `POST /api/projects` |
 | Project detail | `GET /api/projects/:id`, `GET .../versions`, `POST .../versions`, `GET .../comparisons`, `POST .../comparisons`, `POST /api/comparisons/:id/retry` |
 | Pending review | `GET /api/changes?status=pending`, `POST /api/changes/:id/decision`, `GET /api/changes/:id/history` |
 | Approved feed | `GET /api/feed` |
